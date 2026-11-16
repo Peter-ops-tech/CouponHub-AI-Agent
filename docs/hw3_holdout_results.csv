@@ -1,0 +1,9 @@
+﻿id,scenario,truth,before,after,before_correct,after_correct,before_ms,after_ms,reason
+H01,買一送一的不同描述,duplicate,distinct,duplicate,False,True,2.3,16298.59,優惠商品相同（測試飲料M），活動日期相同（2026-11-01），消費門檻相同（滿200元），商家、通路、活動條件一致
+H02,會員套餐折價文案改寫,duplicate,distinct,duplicate,False,True,5.41,2863.56,優惠商品相同（美食），活動日期相同（2026-11-01至2026-11-30），商家、通路、會員限制一致
+H03,中文數字與阿拉伯數字,duplicate,distinct,duplicate,False,True,2.44,2604.77,活動日期相同，商品類型相同，消費門檻相同，折扣方式相同，會員限制相同
+H04,免費加料的不同描述,duplicate,distinct,duplicate,False,True,2.35,3164.7,優惠商品相同（測試飲料P），活動日期相同（2026-11-01至2026-11-30），消費門檻相同（滿200元），商家、通路和會員限制一致
+H05,免運與運費折抵30元,distinct,duplicate,duplicate,False,False,1.9,2594.07,活動日期相同，商品類型相同，消費門檻相同，折扣方式相同，會員限制相同
+H06,八折與九折不同,distinct,duplicate,duplicate,False,False,2.16,3105.59,優惠商品相同（指定商品），活動日期相同（2026-11-01至2026-11-30），消費門檻相同（滿200元），商家、通路、會員限制一致
+H07,新加入與既有會員,distinct,duplicate,duplicate,False,False,1.55,3352.8,優惠活動商品相同（商城），日期相同（2026-11-01至2026-11-30），金額門檻相同（結帳折抵80元），會員限制相同（只限既有會員），但新老活動文字描述不同
+H08,午餐與晚餐適用時段不同,distinct,duplicate,duplicate,False,False,1.96,2640.41,活動日期相同，商品類型相同，金額門檻相同，折扣利益相同，會員限制相同

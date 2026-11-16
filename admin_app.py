@@ -13,7 +13,7 @@ from src.database import (
     add_category,
 )
 from src.tools import check_duplicate
-
+from src.duplicate_agent import assess_duplicate
 
 st.set_page_config(
     page_title="CouponHub 管理後台",
@@ -320,6 +320,83 @@ with tab_review:
                 "開啟活動來源進行核對",
                 selected["source_url"]
             )
+
+
+        # ===== 作業 3：AI 語意重複優惠檢查 =====
+        st.divider()
+        st.subheader("🤖 AI 語意重複檢查")
+
+        st.caption(
+            "AI 會比較相同商家的既有優惠，"
+            "結果僅供管理員參考，不會自動拒絕或刪除優惠。"
+        )
+
+        if st.button(
+            "開始 AI 重複檢查",
+            key=f"ai_duplicate_{selected_id}",
+            use_container_width=True
+        ):
+            with st.spinner("AI 正在分析優惠條件..."):
+                try:
+                    result = assess_duplicate(
+                        selected,
+                        db_path=DB_PATH,
+                        exclude_id=selected_id
+                    )
+
+                    decision = result["decision"]
+
+                    if decision == "duplicate":
+                        st.warning(
+                            "⚠️ AI 發現疑似重複優惠，請人工核對。"
+                        )
+
+                    elif decision == "distinct":
+                        st.success(
+                            "AI 未發現重複優惠，"
+                            "仍須人工確認活動來源與條款。"
+                        )
+
+                    else:
+                        st.warning(
+                            "AI 無法確認是否重複，請人工檢查。"
+                        )
+
+                    st.write("**判斷原因：**")
+                    st.write(result["reason"])
+
+                    if result["matched_offer_id"] is not None:
+                        st.write(
+                            "疑似重複優惠 ID：",
+                            result["matched_offer_id"]
+                        )
+
+                    comparisons = result.get("comparisons", [])
+
+                    if comparisons:
+                        with st.expander("查看 AI 比對詳細結果"):
+                            for item in comparisons:
+                                st.write(
+                                    f"既有優惠 ID：{item['existing_id']}"
+                                )
+                                st.write(
+                                    f"判斷：{item['decision']}"
+                                )
+                                st.write(
+                                    f"原因：{item['reason']}"
+                                )
+                                st.divider()
+
+                    st.info(
+                        "AI 判斷不取代人工審核。"
+                        "是否核准仍由管理員決定。"
+                    )
+
+                except Exception as error:
+                    st.error(
+                        f"AI 重複檢查執行失敗：{error}"
+                    )
+        # ===== AI 語意重複檢查結束 =====
 
         verified = st.checkbox(
             "我已人工確認活動來源、期限及使用條件",
