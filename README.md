@@ -5,7 +5,7 @@ CouponHub 是「人工智慧代理人原理及實務」課程的 AI Agent 專題
 
 本專案整合商家優惠資訊，提供分類瀏覽、優惠搜尋、人工審核及 AI 智慧優惠查詢功能。
 
-目前為指定作業 2 的可執行 Agent 雛形。
+本專案已完成指定作業 2 的 Tool Calling Agent，並於指定作業 3 新增 LLM 輔助語意重複優惠偵測、Python Guardrails、後台人工審核輔助及改善前後實驗驗證。系統持續開發中，後續將擴充後台優惠整理與來源蒐集功能。
 
 ## 1. 專案功能
 
@@ -417,3 +417,157 @@ Ollama Server 未啟動或網路連線失敗。
 - 強化多輪對話與條件確認
 - 改善網站介面
 - 完善安全性、部署與評估文件
+
+
+---
+
+## 14. 指定作業 3：AI 語意重複優惠偵測
+
+### 14.1 技術強化目標
+
+指定作業 2 已完成前台 Tool Calling Agent，
+並具備後台精確重複優惠檢查。
+
+但原本的重複檢查主要依據商家、標題、分類、
+通路與活動日期，無法有效辨識不同文字描述
+的相同優惠，也可能忽略重要條款差異。
+
+作業 3 新增 LLM 輔助語意判斷及
+Python Guardrails，以改善重複優惠辨識能力。
+
+### 14.2 AI 強化工作流程
+
+1. 管理員選擇待審核優惠。
+2. Python 查詢 SQLite 中同商家的候選優惠。
+3. Ollama Llama 3.2 分析優惠內容與條件。
+4. Python Guardrails 覆核金額門檻、通路與日期。
+5. 系統輸出判斷結果及理由。
+6. 管理員根據結果進行人工審核。
+
+判斷結果分為：
+
+- `duplicate`：疑似重複優惠
+- `distinct`：未發現重複優惠
+- `uncertain`：資訊不足，需要人工確認
+
+AI 不會自動核准、拒絕或刪除優惠。
+
+本功能為 LLM-Assisted Workflow，
+結合候選資料查詢、語意分析、規則覆核及
+狀態式決策；不宣稱為完整 ReAct Agent。
+
+### 14.3 主要新增程式
+
+| 檔案 | 用途 |
+|---|---|
+| `src/duplicate_agent.py` | LLM 語意判斷、Guardrails、Trace |
+| `admin_app.py` | 管理後台 AI 重複檢查介面 |
+| `tests/evaluate_duplicates.py` | 12 組開發實驗 |
+| `tests/evaluate_holdout.py` | 8 組額外驗證 |
+| `smoke_duplicate_agent.py` | 初步 AI 功能測試 |
+| `hw3_admin_sandbox.py` | 獨立資料庫的後台測試環境 |
+
+### 14.4 Before / After 實驗結果
+
+使用相同測試資料比較原始精確比對與
+LLM + Python Guardrails 的改善效果。
+
+| 測試資料集 | Before Accuracy | After Accuracy |
+|---|---:|---:|
+| 開發測試集（12 組） | 41.7% | 83.3% |
+| 額外驗證集（8 組） | 0.0% | 50.0% |
+
+開發測試集 After 的 12 組案例中：
+
+- 10 組正確分類
+- 2 組 uncertain，需人工確認
+
+額外驗證集的 8 組案例中：
+
+- 4 組正確分類
+- 4 組不同優惠被誤判為重複
+
+上述數據為實際模型執行結果。
+
+開發測試集曾用於調整 Prompt 與 Guardrails，
+因此兩組測試集分開報告，不將結果混為單一
+完全獨立的測試準確率。
+
+### 14.5 執行實驗
+
+確認 Ollama 已啟動且已下載 `llama3.2:latest`。
+
+在專案根目錄執行：
+
+```powershell
+.\.venv\Scripts\python.exe tests\evaluate_duplicates.py
+.\.venv\Scripts\python.exe tests\evaluate_holdout.py
+```
+
+實驗結果儲存於：
+
+- `docs/hw3_experiment_results.csv`
+- `docs/hw3_holdout_results.csv`
+
+實驗使用獨立的臨時 SQLite 資料庫，
+不會修改正式優惠資料。
+
+### 14.6 管理後台 AI 功能驗證
+
+使用獨立測試後台：
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run hw3_admin_sandbox.py --server.port 8504 --server.address 127.0.0.1
+```
+
+在瀏覽器開啟：
+
+http://127.0.0.1:8504
+
+進入「審核優惠」分頁，選擇測試優惠後，
+按下「開始 AI 重複檢查」。
+
+系統會顯示疑似重複結果、候選優惠 ID
+及判斷理由，不會自動修改審核狀態。
+
+### 14.7 Podman 驗證
+
+建立作業 3 的容器映像：
+
+```powershell
+podman build -t couponhub:hw3 .
+```
+
+執行原有五項回歸測試：
+
+```powershell
+podman run --rm --entrypoint python couponhub:hw3 -m unittest discover -s tests -p "test_*.py" -v
+```
+
+2026-11-16 實際執行結果：
+
+```text
+Ran 5 tests in 0.038s
+
+OK
+```
+
+此項驗證確認原有五項自動化測試通過，
+不代表已完成容器內的 LLM 語意判斷測試。
+
+### 14.8 已知限制與結論
+
+實驗結果顯示，語意重複偵測能改善不同措辭
+的相同優惠辨識能力。
+
+但 Llama 3.2 仍可能忽略會員限制、折扣差異
+及適用時間等重要條件。
+
+Python Guardrails 能處理部分明確衝突，
+但無法保證涵蓋所有優惠條款。
+
+因此，系統仍保留人工審核，
+AI 判斷只作為資料品質檢查的輔助依據。
+
+自動網路優惠蒐集與完整後台整理 Agent
+預計於期末專案階段繼續開發。
