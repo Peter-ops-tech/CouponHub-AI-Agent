@@ -1,4 +1,4 @@
-
+from src.public_offer_ui import render_public_offer_tab
 import sqlite3
 from contextlib import closing
 from datetime import date
@@ -171,12 +171,13 @@ st.warning(
     "請勿公開部署或開放給其他使用者。"
 )
 
-tab_import, tab_review, tab_edit, tab_category = st.tabs(
+tab_import, tab_review, tab_edit, tab_category, tab_agent = st.tabs(
     [
         "➕ 新增優惠",
         "✅ 審核優惠",
         "✏️ 編輯優惠",
         "📁 分類管理",
+        "🤖 AI 自動整理",
     ]
 )
 
@@ -627,3 +628,7 @@ with tab_category:
         "目前支援新增與查看分類。"
         "分類重新命名、停用及排序功能之後再加入。"
     )
+
+# ---------- 期末：AI 自動整理優惠 ----------
+with tab_agent:
+    render_public_offer_tab()
