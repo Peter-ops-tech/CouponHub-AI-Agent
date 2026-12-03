@@ -1,5 +1,7 @@
 
 """CouponHub 期末：後台 AI 公開優惠來源預覽介面。"""
+from src.brand_offer_ui import render_brand_offer_panel
+
 from src.pending_review_ui import render_pending_review_form
 
 from src.production_duplicate_check import find_production_candidates
@@ -17,7 +19,9 @@ def render_public_offer_tab():
     """在管理後台展示 Agent 取得並驗證的優惠資料。"""
 
     st.header("🤖 AI 自動整理優惠")
-
+    render_brand_offer_panel()
+    st.divider()
+    
     st.info(
         "目前先從臺北市政府公開特約優惠資料取得資訊。"
         "此來源有適用資格限制，不代表所有消費者皆可使用。"
