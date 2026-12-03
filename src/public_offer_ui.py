@@ -1,5 +1,8 @@
 
 """CouponHub 期末：後台 AI 公開優惠來源預覽介面。"""
+from src.pending_review_ui import render_pending_review_form
+
+from src.production_duplicate_check import find_production_candidates
 
 import json
 import os
@@ -168,6 +171,69 @@ def render_public_offer_tab():
                 "狀態：未儲存草稿。"
                 "必須確認分類、優惠條款及適用資格，"
                 "才能考慮送交正式後台審核。"
+            )
+
+            
+            # ---------- 正式資料庫唯讀查重 ----------
+            st.markdown("#### 🔎 正式資料庫重複檢查")
+
+            if st.button(
+                "檢查是否已有相同商家的優惠",
+                key=f"hw4_production_check_{index}",
+            ):
+                try:
+                    result = find_production_candidates(
+                        {"merchant": merchant}
+                    )
+
+                    if result["candidates"]:
+                        st.warning(
+                            f"找到 {result['candidate_count']} 筆"
+                            "相同商家的候選優惠。"
+                        )
+
+                        for existing in result["candidates"]:
+                            st.write(
+                                f"ID {existing['id']}｜"
+                                f"{existing['title']}｜"
+                                f"{existing['review_status']}"
+                            )
+
+                        st.caption(
+                            "以上僅為相同商家候選，"
+                            "仍需要 AI 語意比對與人工確認。"
+                        )
+
+                    else:
+                        st.info(
+                            "正式 SQLite 中沒有找到"
+                            "名稱完全相同的商家優惠。"
+                            "但尚未完全排除重複。"
+                        )
+
+                    if result["truncated"]:
+                        st.warning(
+                            "候選數量超過查詢上限，"
+                            "需要進一步檢查。"
+                        )
+
+                    st.caption(
+                        "查詢模式：唯讀。"
+                        "正式 SQLite 未修改。"
+                    )
+
+                except Exception as error:
+                    st.error(
+                        f"查重失敗："
+                        f"{type(error).__name__}: {error}"
+                    )
+            # ---------- 人工確認與 pending 送審 ----------
+            st.divider()
+
+            render_pending_review_form(
+                item,
+                index,
+                data,
             )
 
     st.divider()
