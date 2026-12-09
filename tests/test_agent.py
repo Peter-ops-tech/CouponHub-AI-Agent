@@ -70,34 +70,35 @@ class TestAgentFailureCases(unittest.TestCase):
                 )
 
                 # 確認工具真正收到修正後的參數
-                mock_search.assert_called_once_with(
-                    merchant="麥當勞",
-                    category=None
-                )
+            mock_search.assert_not_called()
 
             trace = json.loads(
                 trace_path.read_text(encoding="utf-8")
             )
 
+
             self.assertEqual(
                 trace["status"],
-                "success"
+                "invalid_filter"
             )
 
-            self.assertEqual(
-                trace["events"][1]["fixed_fields"],
-                ["category"]
+
+
+            # 確認 Trace 記錄無效工具參數
+            self.assertTrue(
+                any(
+                    event.get("status") == "invalid_arguments"
+                    for event in trace["events"]
+                ),
+                "Trace 應記錄 invalid_arguments",
             )
 
-            self.assertEqual(
-                trace["events"][1]["validated_arguments"]["category"],
-                ""
-            )
-
-            self.assertEqual(
+            # 確認 AI 回答有提示篩選條件錯誤
+            self.assertIn(
+                "篩選條件",
                 answer,
-                "已查到測試優惠。"
             )
+
 
     def test_ollama_connection_failure(self):
         """案例二：Ollama 無法連線。"""

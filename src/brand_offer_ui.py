@@ -1,37 +1,63 @@
 
-"""CouponHub：八大品牌優惠 Agent 介面（必勝客試驗版）。"""
+"""CouponHub：八大品牌共用 AI Agent 管理介面。
+
+LLM Tool Calling → 品牌來源路由 → 草稿預覽。
+不自動核准、不寫入正式 SQLite。
+"""
 
 import json
 import os
 
 import streamlit as st
+from langchain_core.tools import tool
 from langchain_ollama import ChatOllama
 
-from src.brand_agent_probe import read_brand_offer
+from src.brand_sources import BRAND_SOURCES
+from src.brand_source_router import get_brand_offer
 from src.pending_review_ui import render_pending_review_form
 
 
-def render_brand_offer_panel():
-    """在管理後台讀取並預覽必勝客官方優惠。"""
+@tool
+def read_eight_brand_source(brand: str) -> str:
+    """查詢 CouponHub 八大品牌官方優惠來源。
+    若來源尚無可靠自動讀取方式，回報需要人工核對。
+    """
+    result = get_brand_offer(brand)
 
-    st.subheader("🍕 八大品牌優惠 Agent")
+    return json.dumps(
+        result,
+        ensure_ascii=False,
+    )
+
+
+def render_brand_offer_panel():
+    """八大品牌 AI 取得與人工確認介面。"""
+
+    st.subheader("🏪 八大品牌優惠 Agent")
 
     st.caption(
-        "目前先支援必勝客官方優惠代碼 93031。"
-        "其他品牌的來源仍在開發中。"
+        "請選擇品牌。AI 會使用來源工具讀取資訊；"
+        "若無法可靠自動取得，則顯示人工核對提示。"
+    )
+
+    brands = list(BRAND_SOURCES.keys())
+
+    brand = st.selectbox(
+        "選擇要讀取的品牌",
+        brands,
+        key="hw4_selected_brand",
     )
 
     if st.button(
-        "🤖 AI 讀取必勝客官方優惠",
-        key="hw4_pizzahut_agent_button",
+        "🤖 啟動 AI Agent 讀取品牌優惠",
+        key="hw4_brand_agent_button",
         use_container_width=True,
     ):
-        st.session_state.pop(
-            "hw4_pizzahut_draft", None
-        )
+        # 清除前一次結果，避免誤用舊資料
+        st.session_state.pop("hw4_brand_result", None)
 
         with st.spinner(
-            "Agent 正在選擇工具並讀取官方優惠..."
+            f"Agent 正在查詢「{brand}」的官方來源..."
         ):
             try:
                 llm = ChatOllama(
@@ -44,125 +70,211 @@ def render_brand_offer_panel():
                 )
 
                 agent = llm.bind_tools(
-                    [read_brand_offer]
+                    [read_eight_brand_source]
                 )
 
                 response = agent.invoke([
                     (
                         "system",
                         "你是 CouponHub 後台優惠 Agent。"
-                        "請根據使用者指定的品牌選擇工具。"
-                        "不得自行編造優惠。",
+                        "必須使用 read_eight_brand_source "
+                        "工具查詢指定品牌。"
+                        "不可自行編造優惠。"
+                        "不可改查其他品牌。",
                     ),
                     (
                         "human",
-                        "請使用 read_brand_offer "
-                        "讀取必勝客官方優惠。",
+                        f"請使用工具查詢「{brand}」"
+                        "的官方優惠資料。",
                     ),
                 ])
 
-                selected = next(
-                    (
-                        call for call in (
-                            response.tool_calls or []
-                        )
-                        if call.get("name")
-                        == "read_brand_offer"
-                    ),
-                    None,
-                )
+                calls = response.tool_calls or []
 
-                if selected is None:
+                if len(calls) != 1:
                     st.error(
-                        "Agent 未選擇指定工具，停止讀取。"
+                        "Agent 沒有正確選擇單一工具，"
+                        "本次停止查詢。"
+                    )
+                    return
+
+                selected = calls[0]
+
+                if (
+                    selected.get("name")
+                    != "read_eight_brand_source"
+                ):
+                    st.error(
+                        "Agent 選擇了非預期工具。"
                     )
                     return
 
                 args = selected.get("args") or {}
 
-                if args.get("brand") != "必勝客":
-                    st.error(
-                        "Agent 工具參數不符合指定品牌。"
-                    )
-                    return
+                requested = args.get("brand")
 
-                observation = read_brand_offer.invoke(
-                    args
-                )
-
-                draft = json.loads(observation)
-
+                # 不允許模型擅自改成其他品牌
                 if (
-                    not isinstance(draft, dict)
-                    or draft.get("merchant") != "必勝客"
-                    or not draft.get("title")
-                    or not draft.get("source_url")
+                    not isinstance(requested, str)
+                    or requested.strip().casefold()
+                    != brand.casefold()
                 ):
                     st.error(
-                        "官方來源資料不完整，停止處理。"
+                        "Agent 的品牌參數與管理員"
+                        "指定的品牌不一致，已停止查詢。"
                     )
                     return
 
-                st.session_state[
-                    "hw4_pizzahut_draft"
-                ] = draft
+                observation = read_eight_brand_source.invoke(
+                    {"brand": brand}
+                )
+
+                result = json.loads(observation)
+
+                if not isinstance(result, dict):
+                    st.error("工具回傳格式不正確。")
+                    return
+
+                if result.get("merchant") != brand:
+                    st.error(
+                        "工具回傳的商家與指定品牌不一致。"
+                    )
+                    return
+
+                st.session_state["hw4_brand_result"] = {
+                    "selected_brand": brand,
+                    "result": result,
+                }
 
                 st.success(
-                    "AI Agent 成功取得必勝客優惠草稿！"
+                    f"Agent 已完成「{brand}」的來源查詢。"
                 )
 
             except Exception as error:
                 st.error(
-                    f"讀取失敗："
+                    f"查詢失敗："
                     f"{type(error).__name__}: {error}"
                 )
 
-    draft = st.session_state.get(
-        "hw4_pizzahut_draft"
-    )
+    stored = st.session_state.get("hw4_brand_result")
 
-    if not draft:
+    if not stored:
         return
 
+    # 切換品牌後，不顯示上一個品牌的結果
+    if stored.get("selected_brand") != brand:
+        st.info("請按下按鈕查詢目前選擇的品牌。")
+        return
+
+    result = stored["result"]
+    status = result.get("status")
+
     st.divider()
-    st.markdown("#### 📋 官方優惠草稿")
+
+    st.write("**品牌：**", brand)
+    st.write(
+        "**來源處理狀態：**",
+        status or "未知",
+    )
+
+    # 目前無法自動取得的七家品牌
+    if status == "manual_verification_required":
+        st.warning(
+            "目前尚無可靠的自動擷取方式。"
+            "請由管理員查看官方活動，"
+            "確認內容、有效期間與條款。"
+        )
+
+        official_url = result.get("official_url")
+
+        if official_url:
+            st.link_button(
+                "🔗 開啟官方來源人工核對",
+                official_url,
+            )
+
+        st.info(
+            "沒有產生優惠草稿，"
+            "也沒有修改正式 SQLite。"
+        )
+        return
+
+    if status == "source_unavailable":
+        st.error(
+            "官方來源讀取失敗。"
+            "本次不會使用虛構優惠替代。"
+        )
+        return
+
+    if status != "draft_ready":
+        st.warning(
+            "來源未回傳可預覽的優惠草稿。"
+        )
+        return
+
+    draft = result.get("draft")
+
+    if (
+        not isinstance(draft, dict)
+        or draft.get("merchant") != brand
+        or not draft.get("title")
+        or not draft.get("source_url")
+    ):
+        st.error(
+            "優惠草稿缺少必要資料，停止處理。"
+        )
+        return
+
+    # 已驗證可讀取的品牌，例如必勝客
+    st.subheader("📋 官方優惠草稿")
 
     st.write("**商家：**", draft["merchant"])
-    st.write("**標題：**", draft["title"])
+    st.write("**優惠標題：**", draft["title"])
+
     st.write(
-        "**分類：**",
-        draft.get("category", "待確認"),
+        "**優惠分類：**",
+        draft.get("category") or "待確認",
+    )
+
+    st.write(
+        "**適用通路：**",
+        draft.get("channel") or "待確認",
     )
 
     st.text_area(
         "官方優惠內容",
         value=draft.get("description") or "",
-        height=120,
+        height=130,
         disabled=True,
-        key="hw4_pizzahut_description",
+        key="hw4_brand_draft_description",
     )
 
     st.write(
-        "**優惠期限：**",
-        draft.get("date_status", "日期待確認"),
+        "**優惠開始：**",
+        draft.get("valid_from") or "待確認",
     )
 
     st.write(
-        "**資料來源：**",
+        "**優惠結束：**",
+        draft.get("valid_until") or "待確認",
+    )
+
+    st.write(
+        "**來源：**",
         draft["source_url"],
     )
 
     st.warning(
-        "此優惠尚未確認開始及結束日期、"
-        "適用資格與完整條款。"
-        "不能直接發布到前台。"
+        "此為未審核草稿。"
+        "必須確認優惠日期、適用資格及完整條款，"
+        "才能進入後續送審流程。"
     )
 
-    st.info(
-        "目前狀態：not_saved。"
-        "以下表單僅供人工確認及欄位檢查，"
-        "正式資料庫寫入功能維持關閉。"
+    st.caption(
+        "狀態：not_saved｜尚未寫入正式 SQLite"
     )
+
+    st.divider()
 
     render_pending_review_form(
         draft,

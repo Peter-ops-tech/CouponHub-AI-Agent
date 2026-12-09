@@ -82,27 +82,34 @@ def save_trace(trace: dict) -> None:
 
 # ========== 工具參數檢查 ==========
 
+
+class InvalidFilterError(ValueError):
+    """工具的搜尋條件格式不正確。"""
+
+
 def normalize_args(raw_args: object) -> tuple[dict, list]:
-    """將 AI 產生的參數整理成可接受的字串。"""
+    """檢查 AI 工具參數，不擅自取消使用者的限制。"""
 
     if not isinstance(raw_args, dict):
-        raw_args = {}
+        raise InvalidFilterError(
+            "工具參數格式不正確，已停止查詢。"
+        )
 
     safe_args = {}
-    fixed_fields = []
 
     for field in ("merchant", "category"):
-
         value = raw_args.get(field, "")
 
-        if isinstance(value, str):
-            safe_args[field] = value.strip()
+        if not isinstance(value, str):
+            raise InvalidFilterError(
+                f"篩選條件 {field} 必須是文字。"
+                "系統不會自動清空此限制。"
+            )
 
-        else:
-            safe_args[field] = ""
-            fixed_fields.append(field)
+        safe_args[field] = value.strip()
 
-    return safe_args, fixed_fields
+    return safe_args, []
+
 
 
 # ========== AI Agent 主程式 ==========
@@ -207,6 +214,7 @@ def ask_agent(question: str) -> str:
 
         has_offers = False
         tool_failed = False
+        invalid_filter = False
 
         # ---------- Tool Call ----------
 
@@ -300,6 +308,19 @@ def ask_agent(question: str) -> str:
                         )
                     )
 
+                except InvalidFilterError as error:
+                    tool_failed = True
+                    invalid_filter = True
+                    tool_result = str(error)
+
+                    trace["events"].append({
+                        "stage": "observation",
+                        "tool": name,
+                        "status": "invalid_arguments",
+                        "error": tool_result,
+                    })
+
+
                 except Exception as error:
 
                     tool_failed = True
@@ -327,16 +348,26 @@ def ask_agent(question: str) -> str:
 
         # ---------- 工具失敗 ----------
 
+
         if tool_failed:
 
-            trace["status"] = "tool_error"
-
-            answer = (
-                "優惠查詢工具執行失敗，"
-                "目前無法確認優惠資訊。"
-            )
+            if invalid_filter:
+                trace["status"] = "invalid_filter"
+                answer = (
+                    "AI 提供的篩選條件格式不正確。"
+                    "系統沒有取消原本的搜尋限制，"
+                    "也沒有擴大查詢範圍。"
+                    "請重新指定商家或分類。"
+                )
+            else:
+                trace["status"] = "tool_error"
+                answer = (
+                    "優惠查詢工具執行失敗，"
+                    "目前無法確認優惠資訊。"
+                )
 
             return answer
+
 
         # ---------- 沒有符合的優惠 ----------
 
