@@ -1,4 +1,4 @@
-
+from src.brand_sources import BRAND_SOURCES
 import streamlit as st
 
 from src.database import init_db, get_categories
@@ -72,38 +72,62 @@ st.divider()
 
 # ========== 動態優惠分類 ==========
 
+
+# ========== 八大品牌優惠專區 ==========
+
+st.header("⭐ 八大品牌優惠專區")
+st.caption("僅展示已審核且目前有效的真實優惠。")
+
 categories = get_categories()
 
-category_icons = {
-    "美食": "🍔",
-    "購物": "🛍️",
-    "商城": "🛒",
-    "外送": "🛵"
+brand_groups = {
+    "美食": [
+        "麥當勞", "肯德基", "必勝客"
+    ],
+    "商城": [
+        "momo", "蝦皮", "PChome"
+    ],
+    "外送": [
+        "foodpanda", "Uber Eats"
+    ],
 }
 
-if categories:
+tabs = st.tabs([
+    "🍔 美食",
+    "🛒 購物商城",
+    "🛵 外送",
+])
 
-    tab_names = [
-        f"{category_icons.get(category, '🏷️')} {category}"
-        for category in categories
-    ]
+for tab, (group, brands) in zip(
+    tabs, brand_groups.items()
+):
+    with tab:
+        st.subheader(f"{group}優惠")
 
-    tabs = st.tabs(tab_names)
+        for brand in brands:
+            with st.expander(
+                f"🏷️ {brand}",
+                expanded=False
+            ):
+                # 只查詢已核准、目前有效的優惠
+                results = search_offers(
+                    merchant=brand
+                )
 
-    for tab, category in zip(tabs, categories):
+                # 二次檢查品牌名稱，不顯示其他商家
+                matched = [
+                    offer for offer in results
+                    if offer["merchant"].strip().casefold()
+                    == brand.casefold()
+                ]
 
-        with tab:
-
-            st.header(f"{category}優惠")
-
-            offers = search_offers(
-                category=category
-            )
-
-            show_offers(offers)
-
-else:
-    st.info("目前尚未建立優惠分類。")
+                if matched:
+                    show_offers(matched)
+                else:
+                    st.info(
+                        f"目前沒有「{brand}」"
+                        "已審核且有效的優惠。"
+                    )
 
 
 # ========== 一般優惠搜尋 ==========
