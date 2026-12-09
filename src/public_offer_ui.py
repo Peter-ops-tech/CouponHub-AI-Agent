@@ -1,5 +1,5 @@
-
 """CouponHub 期末：後台 AI 公開優惠來源預覽介面。"""
+from src.batch_review_ui import render_batch_review_panel
 from src.brand_offer_ui import render_brand_offer_panel
 
 from src.pending_review_ui import render_pending_review_form
@@ -19,7 +19,12 @@ def render_public_offer_tab():
     """在管理後台展示 Agent 取得並驗證的優惠資料。"""
 
     st.header("🤖 AI 自動整理優惠")
+
     render_brand_offer_panel()
+    st.divider()
+
+    # 八大品牌批次蒐集與草稿總覽
+    render_batch_review_panel()
     st.divider()
     
     st.info(
